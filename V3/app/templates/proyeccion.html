@@ -65,8 +65,8 @@
   <div class="carrusel-cuerpo">
     <div class="carrusel-slide" data-titulo="Evolución del capital">
       <p class="slide-meta leyenda-dias">Línea llena: real hasta hoy · punteada: proyectado · naranja: la misma plata sin ningún interés. La distancia entre las líneas es lo que aporta el rulo.
-        <span class="muestra finde"></span> Fin de semana
-        <span class="muestra feriado"></span> Feriado{% if not hay_feriados %} (<a href="{{ url_for('feriados.inicio') }}">cargar</a>){% endif %}
+        <span class="muestra tira finde"></span> Fin de semana
+        <span class="muestra tira feriado"></span> Feriado{% if not hay_feriados %} (<a href="{{ url_for('feriados.inicio') }}">cargar</a>){% endif %}
       </p>
       <div class="grafico-caja">
         <canvas id="proyeccionChart" role="img" aria-label="Capital real hasta hoy y proyectado hacia la fecha objetivo"></canvas>
@@ -166,24 +166,39 @@
     }
   });
 
-  // Franjas de fondo en los días no hábiles: fines de semana y feriados,
-  // para ver cuándo el capital no rota entre billeteras de días hábiles.
-  // Mismo tono que --dia-finde / --dia-feriado (style.css), con transparencia
-  // por globalAlpha: el canvas no siempre entiende color-mix().
-  const franjas = { finde: [token('--text-muted'), 0.16], feriado: [token('--series-6'), 0.26] };
+  // Días no hábiles, sin tapar las líneas: una tira finita debajo del eje
+  // (gris los fines de semana, naranja los feriados) y, solo en feriados,
+  // un tinte de fondo muy suave. Los días seguidos del mismo tipo van en un
+  // solo bloque. Mismo tono que --dia-finde / --dia-feriado (style.css), con
+  // transparencia por globalAlpha: el canvas no siempre entiende color-mix().
+  const ALTO_TIRA = 5;
+  const SEPARACION_TIRA = 4;
+  const tonos = { finde: token('--text-muted'), feriado: token('--series-6') };
+  const tramosNoHabiles = [];
+  capitalSeries.forEach((p, i) => {
+    const ultimo = tramosNoHabiles[tramosNoHabiles.length - 1];
+    if (p.tipo_dia === 'habil') return;
+    if (ultimo && ultimo.tipo === p.tipo_dia && ultimo.hasta === i - 1) ultimo.hasta = i;
+    else tramosNoHabiles.push({ tipo: p.tipo_dia, desde: i, hasta: i });
+  });
   const franjasDias = {
     id: 'franjasDias',
     beforeDatasetsDraw(chart) {
       const { ctx, chartArea, scales: { x } } = chart;
       if (capitalSeries.length < 2) return;
       const ancho = x.getPixelForValue(1) - x.getPixelForValue(0);
+      const borde = (i, lado) => Math.min(Math.max(x.getPixelForValue(i) + lado * ancho / 2, chartArea.left), chartArea.right);
       ctx.save();
-      capitalSeries.forEach((p, i) => {
-        if (p.tipo_dia === 'habil') return;
-        const desde = Math.max(x.getPixelForValue(i) - ancho / 2, chartArea.left);
-        const hasta = Math.min(x.getPixelForValue(i) + ancho / 2, chartArea.right);
-        [ctx.fillStyle, ctx.globalAlpha] = franjas[p.tipo_dia];
-        ctx.fillRect(desde, chartArea.top, hasta - desde, chartArea.bottom - chartArea.top);
+      tramosNoHabiles.forEach(({ tipo, desde, hasta }) => {
+        const izq = borde(desde, -1);
+        const der = borde(hasta, 1);
+        ctx.fillStyle = tonos[tipo];
+        if (tipo === 'feriado') {
+          ctx.globalAlpha = 0.07;
+          ctx.fillRect(izq, chartArea.top, der - izq, chartArea.bottom - chartArea.top);
+        }
+        ctx.globalAlpha = tipo === 'feriado' ? 0.85 : 0.45;
+        ctx.fillRect(izq + 0.5, chartArea.bottom + SEPARACION_TIRA, Math.max(der - izq - 1, 1), ALTO_TIRA);
       });
       ctx.restore();
     },
@@ -229,7 +244,8 @@
     options: {
       maintainAspectRatio: false,
       scales: {
-        x: { ticks: { color: ink, maxTicksLimit: 10 }, grid: { color: grid } },
+        // Lugar debajo del eje para la tira de días no hábiles.
+        x: { ticks: { color: ink, maxTicksLimit: 10, padding: ALTO_TIRA + SEPARACION_TIRA * 2 }, grid: { color: grid, drawTicks: false } },
         y: { ticks: { color: ink, callback: (v) => '$' + Math.round(v).toLocaleString('es-AR') }, grid: { color: grid } },
       },
       plugins: {

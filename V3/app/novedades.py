@@ -4,6 +4,15 @@ Al publicar una versión, sumarla acá arriba."""
 
 NOVEDADES = (
     {
+        "version": "3.4.1",
+        "fecha": "2026-12-23",
+        "titulo": "Proyección más prolija",
+        "cambios": (
+            "El gráfico de proyección marca los fines de semana y feriados con una tira finita debajo del eje, en vez de franjas que tapaban el gráfico.",
+            "Los feriados conservan un tinte de fondo muy suave; los días seguidos se ven como un solo bloque.",
+        ),
+    },
+    {
         "version": "3.4.0",
         "fecha": "2026-12-23",
         "titulo": "Feriados",

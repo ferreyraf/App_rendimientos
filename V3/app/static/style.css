@@ -4659,6 +4659,9 @@ a.fila-config {
 :root {
   --dia-finde: color-mix(in srgb, var(--text-muted) 16%, transparent);
   --dia-feriado: color-mix(in srgb, var(--series-6) 26%, transparent);
+  /* Tiras debajo del eje del gráfico de proyección (más tenues que en el calendario). */
+  --tira-finde: color-mix(in srgb, var(--text-muted) 45%, transparent);
+  --tira-feriado: color-mix(in srgb, var(--series-6) 85%, transparent);
 }
 
 .feriados-mes {
@@ -4710,6 +4713,10 @@ a.fila-config {
 .leyenda-dias .muestra.habil { background: var(--gridline); border: 1px solid var(--baseline); }
 .leyenda-dias .muestra.finde { background: var(--dia-finde); }
 .leyenda-dias .muestra.feriado { background: var(--dia-feriado); }
+/* En el gráfico la muestra imita la tira finita de debajo del eje. */
+.leyenda-dias .muestra.tira { height: 5px; width: 16px; border-radius: 2px; }
+.leyenda-dias .muestra.tira.finde { background: var(--tira-finde); }
+.leyenda-dias .muestra.tira.feriado { background: var(--tira-feriado); }
 
 .badge.badge-feriado { background: var(--dia-feriado); color: var(--text-primary); }
 .badge.badge-finde { background: var(--dia-finde); color: var(--text-secondary); }
