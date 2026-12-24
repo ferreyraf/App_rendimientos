@@ -494,7 +494,7 @@ def delete_aporte(conn, aporte_id):
     conn.commit()
 
 
-def _row_to_movimiento(row, ajustes=(), cotizaciones=None, pagos=None) -> MovimientoRecurrente:
+def _row_to_movimiento(row, ajustes=(), cotizaciones=None, pagos=None, es_ingreso=False) -> MovimientoRecurrente:
     columnas = row.keys()
     pagos = pagos or {}
     return MovimientoRecurrente(
@@ -521,6 +521,7 @@ def _row_to_movimiento(row, ajustes=(), cotizaciones=None, pagos=None) -> Movimi
         pagos=tuple(pagos.get("", ())),
         pagos_aguinaldo=tuple(pagos.get("aguinaldo", ())),
         pagos_aguinaldo_negro=tuple(pagos.get("aguinaldo_negro", ())),
+        parte_del_ultimo_real=es_ingreso,
     )
 
 
@@ -547,7 +548,9 @@ def _get_movimientos(conn, tabla):
     return [
         (
             row["id"],
-            _row_to_movimiento(row, ajustes.get(row["id"], ()), cotizaciones, pagos.get(row["id"])),
+            _row_to_movimiento(
+                row, ajustes.get(row["id"], ()), cotizaciones, pagos.get(row["id"]), es_ingreso=tabla == "ingresos",
+            ),
         )
         for row in rows
     ]

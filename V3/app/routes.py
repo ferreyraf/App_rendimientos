@@ -283,6 +283,16 @@ def _ajustes_configurables(egresos, ingresos, hoy: date) -> list[dict]:
     return resultado
 
 
+def _proximo_cobro(m: MovimientoRecurrente, hoy: date) -> tuple[date, float] | None:
+    """(fecha, monto estimado) de la próxima ocurrencia de un movimiento
+    recurrente con aumentos, para mostrar el monto actualizado y no el base.
+    None si no es recurrente, no tiene aumentos o no vuelve en dos meses."""
+    if not m.recurrente or m.aumento_inicio is None:
+        return None
+    fechas = fechas_del_movimiento(m, hoy, hoy + timedelta(days=62))
+    return (fechas[0], monto_estimado(m, fechas[0])) if fechas else None
+
+
 def _total_invertido(conn) -> float:
     return sum(monto for _, _, monto, _ in db.get_inversiones(conn))
 
@@ -641,6 +651,7 @@ def configuracion():
     categorias_existentes = list(CATEGORIAS_GASTO) + otras
     return render_template(
         "configuracion.html",
+        proximo_cobro=lambda m: _proximo_cobro(m, hoy),
         aportes=aportes,
         wallets=wallets,
         egresos=_agrupar_por_mes(egresos, hoy),

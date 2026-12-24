@@ -4,6 +4,15 @@ Al publicar una versión, sumarla acá arriba."""
 
 NOVEDADES = (
     {
+        "version": "3.4.3",
+        "fecha": "2026-12-23",
+        "titulo": "Sueldo mes a mes",
+        "cambios": (
+            "El sueldo (y cualquier ingreso con aumentos) se estima a partir del último cobro real que registraste en Este mes, sumando solo los aumentos de los meses siguientes.",
+            "Configuración muestra el monto del próximo cobro o pago con sus aumentos, y no solo el monto base.",
+        ),
+    },
+    {
         "version": "3.4.2",
         "fecha": "2026-12-23",
         "titulo": "Proyección desde hoy",

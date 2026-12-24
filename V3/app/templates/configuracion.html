@@ -28,7 +28,13 @@
       <span class="fila-config-detalle">{% if con_categoria %}{{ m.categoria or "Sin categoría" }} · {% endif %}{{ cuando(m) }}{% if m.moneda == "USD" and m.cotizacion %} · blue Cba {{ m.cotizacion|pesos(0) }}{% endif %}</span>
     </span>
     <span class="fila-config-aumento">{{ resumen_aumento(m) }}</span>
-    <span class="fila-config-monto">{% if m.moneda == "USD" and not m.cotizacion %}sin cotización{% else %}{{ m.monto_en_pesos|pesos(0) }}{% endif %}</span>
+    {% set prox = proximo_cobro(m) if not (m.moneda == "USD" and not m.cotizacion) %}
+    <span class="fila-config-monto">
+      {%- if m.moneda == "USD" and not m.cotizacion %}sin cotización
+      {%- elif prox and (prox[1] - m.monto_en_pesos)|abs >= 1 %}{{ prox[1]|pesos(0) }}
+        <small class="fila-config-base" title="Con los aumentos hasta ese mes">próximo, {{ prox[0].strftime("%d/%m") }} · base {{ m.monto_en_pesos|pesos(0) }}</small>
+      {%- else %}{{ m.monto_en_pesos|pesos(0) }}{% endif -%}
+    </span>
   </button>
 {% endmacro %}
 

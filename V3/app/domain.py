@@ -168,6 +168,9 @@ class MovimientoRecurrente:
     pagos: tuple[tuple[date, float], ...] = ()
     pagos_aguinaldo: tuple[tuple[date, float], ...] = ()
     pagos_aguinaldo_negro: tuple[tuple[date, float], ...] = ()
+    # Ingresos (ej. sueldo): el estimado de un mes parte del último cobro real
+    # registrado. Los gastos no, porque varían con el consumo (gas, luz).
+    parte_del_ultimo_real: bool = False
 
     @property
     def monto_en_pesos(self) -> float:
@@ -379,12 +382,23 @@ def _monto_con_aumento(item: MovimientoRecurrente, fecha: date) -> float:
     """`item.monto` ajustado por los aumentos periódicos compuestos
     transcurridos entre `aumento_inicio` y `fecha` (ver `MovimientoRecurrente`):
     cada período usa su ajuste real si está cargado, o `aumento_pct` si no.
+    Si hay un cobro real registrado antes, parte de ese monto.
     Sin aumento configurado, devuelve `item.monto` sin cambios."""
     if not _tiene_aumento(item) or fecha < item.aumento_inicio:
         return item.monto_en_pesos
     monto = item.monto_en_pesos
+    desde = None
+    # En los ingresos en pesos, el último cobro real registrado antes de `fecha` es el
+    # punto de partida (ej. el sueldo que de verdad cobraste en diciembre):
+    # solo se le suman los aumentos de los meses posteriores. En dólares no,
+    # porque el real queda en pesos y el monto sigue a la cotización.
+    if item.parte_del_ultimo_real and item.moneda == "ARS":
+        previos = [(f, m) for f, m in item.pagos if item.aumento_inicio <= f < fecha]
+        if previos:
+            desde, monto = max(previos)
     for fecha_ajuste in fechas_de_ajuste(item, fecha):
-        monto *= 1 + pct_del_ajuste(item, fecha_ajuste)[0] / 100
+        if desde is None or fecha_ajuste > desde:
+            monto *= 1 + pct_del_ajuste(item, fecha_ajuste)[0] / 100
     return monto
 
 
