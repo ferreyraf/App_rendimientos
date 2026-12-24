@@ -7,6 +7,32 @@ from datetime import date, datetime, time, timedelta
 WEEKDAYS = (0, 1, 2, 3, 4)  # lunes a viernes
 WEEKEND = (5, 6)  # sabado y domingo
 
+# Feriados (y demás días no hábiles que no son fin de semana). Los carga la
+# app desde la base en cada pedido (`definir_feriados`): son los mismos para
+# toda la app, así que no hace falta pasarlos por cada función.
+_feriados: frozenset[date] = frozenset()
+
+
+def definir_feriados(fechas) -> None:
+    global _feriados
+    _feriados = frozenset(fechas)
+
+
+def es_feriado(dia: date) -> bool:
+    return dia in _feriados
+
+
+def es_habil(dia: date) -> bool:
+    """Lunes a viernes que no es feriado."""
+    return dia.weekday() in WEEKDAYS and dia not in _feriados
+
+
+def tipo_de_dia(dia: date) -> str:
+    """'habil', 'feriado' o 'finde' (un feriado en sábado o domingo cuenta como feriado)."""
+    if dia in _feriados:
+        return "feriado"
+    return "habil" if dia.weekday() in WEEKDAYS else "finde"
+
 
 @dataclass(frozen=True)
 class Wallet:
@@ -36,13 +62,21 @@ DEFAULT_WALLETS = [
         bundles_weekend_payout=True,  # solo viernes: acumula 3 días de rendimiento el lunes
     ),
     Wallet("galicia", "Galicia", "22:00", "19:00", WEEKDAYS, 15.7, bundles_weekend_payout=True),
-    Wallet("new_wallet", "New_Wallet", "09:00", "19:00", WEEKDAYS, 0.0, bundles_weekend_payout=True),
+    Wallet("new_wallet", "Banco Ciudad", "09:00", "19:00", WEEKDAYS, 0.0, bundles_weekend_payout=True),
     Wallet(
         "nx", "Nx", "22:00", "08:00", WEEKEND, 18.0, bundles_weekend_payout=False,
         monto_maximo=1_000_000,
     ),
     Wallet("personal_pay", "Personal Pay", "22:00", "08:00", WEEKDAYS, 17.8, bundles_weekend_payout=True),
 ]
+
+
+def opera_el_dia(wallet: Wallet, dia: date) -> bool:
+    """Si la billetera captura ese día. Un feriado es como un fin de semana:
+    no operan las billeteras de días hábiles y sí las de fin de semana (Nx)."""
+    if dia in _feriados:
+        return any(d in WEEKEND for d in wallet.active_weekdays)
+    return dia.weekday() in wallet.active_weekdays
 
 
 def daily_yield(amount: float, tna_percent: float) -> float:
@@ -185,10 +219,10 @@ class _Evento:
 
 
 def _n_esimo_dia_habil(anio: int, mes: int, n: int) -> date:
-    """El n-ésimo día hábil (lunes a viernes) del mes."""
+    """El n-ésimo día hábil (lunes a viernes, sin feriados) del mes."""
     dia, habiles = date(anio, mes, 1), 0
     while True:
-        if dia.weekday() in WEEKDAYS:
+        if es_habil(dia):
             habiles += 1
             if habiles == n:
                 return dia
@@ -439,7 +473,8 @@ def simulate(
     fin de semana (`bundles_weekend_payout`) y el día de pago cae sábado o
     domingo, se pospone al lunes y se acumulan los días de por medio (ej. una
     captura del viernes acredita el lunes el rendimiento de viernes+sábado+
-    domingo juntos, en vez de perderse el fin de semana). Nx no tiene este
+    domingo juntos, en vez de perderse el fin de semana). Los feriados cuentan
+    como fin de semana (ver `opera_el_dia` y `es_habil`). Nx no tiene este
     comportamiento porque procesa pagos todos los días, incluido el findesemana.
 
     Simplificación: usa la TNA y los horarios *actuales* de cada billetera para
@@ -499,14 +534,14 @@ def simulate(
                     )
 
         for wallet in wallets:
-            if not wallet.activo or weekday not in wallet.active_weekdays:
+            if not wallet.activo or not opera_el_dia(wallet, fecha):
                 continue
             captura_ts = datetime.combine(fecha, _parse_hhmm(wallet.capture_time))
 
             payout_dia = fecha + timedelta(days=1)
             dias_acumulados = 1
             if wallet.bundles_weekend_payout:
-                while payout_dia.weekday() in WEEKEND:
+                while not es_habil(payout_dia):
                     payout_dia += timedelta(days=1)
                     dias_acumulados += 1
             payout_ts = datetime.combine(payout_dia, _parse_hhmm(wallet.payout_time))
@@ -738,19 +773,17 @@ def ajustes_por_controles(
 def proxima_captura(desde: datetime, wallets: list[Wallet]) -> tuple[datetime, Wallet] | None:
     """Encuentra la próxima captura (acción manual: mover el dinero) desde `desde`.
 
-    Busca hasta 8 días adelante, suficiente para garantizar encontrar una
-    billetera activa sin importar la combinación de días activos.
+    Busca hasta 21 días adelante: alcanza aun con varios feriados seguidos.
     """
     activos = [w for w in wallets if w.activo]
     if not activos:
         return None
 
     candidatos: list[tuple[datetime, Wallet]] = []
-    for dias in range(8):
+    for dias in range(21):
         fecha = desde.date() + timedelta(days=dias)
-        weekday = fecha.weekday()
         for wallet in activos:
-            if weekday not in wallet.active_weekdays:
+            if not opera_el_dia(wallet, fecha):
                 continue
             ts = datetime.combine(fecha, _parse_hhmm(wallet.capture_time))
             if ts >= desde:
@@ -765,18 +798,17 @@ def billetera_actual(desde: datetime, wallets: list[Wallet]) -> tuple[datetime, 
     """Encuentra la última captura ya ocurrida antes de `desde` — dónde está la
     plata físicamente en este momento, según el rulo.
 
-    Busca hasta 8 días atrás, simétrico a `proxima_captura`.
+    Busca hasta 21 días atrás, simétrico a `proxima_captura`.
     """
     activos = [w for w in wallets if w.activo]
     if not activos:
         return None
 
     candidatos: list[tuple[datetime, Wallet]] = []
-    for dias in range(8):
+    for dias in range(21):
         fecha = desde.date() - timedelta(days=dias)
-        weekday = fecha.weekday()
         for wallet in activos:
-            if weekday not in wallet.active_weekdays:
+            if not opera_el_dia(wallet, fecha):
                 continue
             ts = datetime.combine(fecha, _parse_hhmm(wallet.capture_time))
             if ts <= desde:
@@ -887,8 +919,8 @@ def tasa_efectiva_anual(principal_total: float, capital_final: float, dias: int)
 
 def proximo_vencimiento_impuestos(desde: date, dia_limite: int = 10) -> date:
     """Próxima fecha límite de pago: el `dia_limite` del mes actual si todavía
-    no pasó, o del mes siguiente si ya pasó. Si cae sábado o domingo, se
-    adelanta al viernes anterior."""
+    no pasó, o del mes siguiente si ya pasó. Si cae en un día no hábil (fin
+    de semana o feriado), se adelanta al día hábil anterior."""
     if desde.day <= dia_limite:
         vencimiento = desde.replace(day=dia_limite)
     elif desde.month == 12:
@@ -896,6 +928,6 @@ def proximo_vencimiento_impuestos(desde: date, dia_limite: int = 10) -> date:
     else:
         vencimiento = date(desde.year, desde.month + 1, dia_limite)
 
-    if vencimiento.weekday() in WEEKEND:
-        vencimiento -= timedelta(days=vencimiento.weekday() - 4)
+    while not es_habil(vencimiento):
+        vencimiento -= timedelta(days=1)
     return vencimiento

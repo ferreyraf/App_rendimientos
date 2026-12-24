@@ -4653,3 +4653,63 @@ a.fila-config {
 .tabla-respaldos form {
   display: inline;
 }
+
+/* Feriados: calendario para marcar días no hábiles. Los mismos colores
+   marcan los fines de semana y feriados en el gráfico de proyección. */
+:root {
+  --dia-finde: color-mix(in srgb, var(--text-muted) 16%, transparent);
+  --dia-feriado: color-mix(in srgb, var(--series-6) 26%, transparent);
+}
+
+.feriados-mes {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.feriados-mes .slide-meta { margin: 0; text-align: center; }
+
+.calendario-feriados form { display: contents; }
+
+.calendario-feriados button.calendario-celda {
+  border: none;
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+  padding: 0;
+}
+
+.calendario-feriados button.calendario-celda:hover { transform: scale(1.06); }
+
+.calendario-celda.habil { background: var(--gridline); }
+.calendario-celda.finde { background: var(--dia-finde); color: var(--text-muted); }
+.calendario-celda.feriado {
+  background: var(--dia-feriado);
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.leyenda-dias {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+
+.leyenda-dias .muestra {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  margin-right: -8px;
+  vertical-align: middle;
+}
+
+.leyenda-dias .muestra.habil { background: var(--gridline); border: 1px solid var(--baseline); }
+.leyenda-dias .muestra.finde { background: var(--dia-finde); }
+.leyenda-dias .muestra.feriado { background: var(--dia-feriado); }
+
+.badge.badge-feriado { background: var(--dia-feriado); color: var(--text-primary); }
+.badge.badge-finde { background: var(--dia-finde); color: var(--text-secondary); }

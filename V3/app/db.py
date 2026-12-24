@@ -130,6 +130,13 @@ CREATE TABLE IF NOT EXISTS pagos (
 
 -- Saldo real total del rulo a una fecha, cargado a mano: la simulación se
 -- recalibra a ese valor al cierre de ese día.
+-- Días no hábiles además de los fines de semana (feriados, asuetos): el
+-- rulo los trata como un sábado o domingo.
+CREATE TABLE IF NOT EXISTS feriados (
+    fecha TEXT PRIMARY KEY,
+    descripcion TEXT NOT NULL DEFAULT ''
+);
+
 CREATE TABLE IF NOT EXISTS controles_saldo (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     fecha TEXT NOT NULL,
@@ -437,6 +444,28 @@ def update_wallet(
     )
     conn.commit()
     return cursor.rowcount > 0
+
+
+def get_feriados(conn) -> dict[date, str]:
+    """Feriados cargados: fecha -> descripción."""
+    return {
+        date.fromisoformat(r["fecha"]): r["descripcion"]
+        for r in conn.execute("SELECT fecha, descripcion FROM feriados ORDER BY fecha")
+    }
+
+
+def agregar_feriados(conn, fechas: list[date], descripcion: str) -> None:
+    conn.executemany(
+        "INSERT INTO feriados (fecha, descripcion) VALUES (?, ?) "
+        "ON CONFLICT(fecha) DO UPDATE SET descripcion = excluded.descripcion",
+        [(f.isoformat(), descripcion) for f in fechas],
+    )
+    conn.commit()
+
+
+def quitar_feriados(conn, fechas: list[date]) -> None:
+    conn.executemany("DELETE FROM feriados WHERE fecha = ?", [(f.isoformat(),) for f in fechas])
+    conn.commit()
 
 
 def get_aportes(conn):

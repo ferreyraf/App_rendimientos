@@ -7,6 +7,7 @@ Tu día en un solo lugar:
 - **Entrenamiento**: gimnasio (rutinas, series y récords) y cardio.
 - **Alimentación**: diario de comidas con calorías y macros (por alimento y cantidad, a mano o con comidas frecuentes), tu lista de alimentos y objetivos diarios calculados o a mano.
 - **Finanzas**: el rulo entre billeteras virtuales, gastos, ingresos, ajustes por inflación y dólares (lo que era la V2).
+  Los feriados se cargan en **Finanzas → Feriados**: el rulo los trata como un fin de semana y el gráfico de proyección los marca.
 
 La versión actual está en `app/version.py` y se ve en el menú y en **Acerca de**.
 
@@ -131,7 +132,7 @@ El workflow también se puede correr a mano desde la pestaña **Actions**; así 
 - `app/` — Flask + SQLite.
   - `hoy.py`: la pantalla Hoy, que junta lo que aporta cada sección.
   - `rutina/`, `entrenamiento/` y `alimentacion/`: cada sección con su `logica.py`, `datos.py` y `rutas.py`.
-  - Finanzas: `domain.py`, `db.py` y `routes.py`.
+  - Finanzas: `domain.py`, `db.py` y `routes.py`; los feriados en `feriados.py`.
   - `sonidos.py`: los tonos de las alarmas, generados en Python, y el timbre nativo.
   - `recordatorios.py`: los avisos del sistema y el vigía de alarmas, que corren en la app de escritorio.
 - `desktop.py` — ventana nativa con pywebview (Qt WebEngine en Linux, WebView2 en Windows), ícono en la bandeja y una sola instancia a la vez.

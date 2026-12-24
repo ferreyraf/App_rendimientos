@@ -64,7 +64,10 @@
 <section class="carrusel llenar" data-carrusel="proyeccion" aria-label="Proyección">
   <div class="carrusel-cuerpo">
     <div class="carrusel-slide" data-titulo="Evolución del capital">
-      <p class="slide-meta">Línea llena: real hasta hoy · punteada: proyectado · naranja: la misma plata sin ningún interés. La distancia entre las líneas es lo que aporta el rulo.</p>
+      <p class="slide-meta leyenda-dias">Línea llena: real hasta hoy · punteada: proyectado · naranja: la misma plata sin ningún interés. La distancia entre las líneas es lo que aporta el rulo.
+        <span class="muestra finde"></span> Fin de semana
+        <span class="muestra feriado"></span> Feriado{% if not hay_feriados %} (<a href="{{ url_for('feriados.inicio') }}">cargar</a>){% endif %}
+      </p>
       <div class="grafico-caja">
         <canvas id="proyeccionChart" role="img" aria-label="Capital real hasta hoy y proyectado hacia la fecha objetivo"></canvas>
       </div>
@@ -104,7 +107,11 @@
                 <td class="num">{{ point.capital_cierre|pesos }}</td>
                 <td class="num">{{ point.sin_rulo|pesos }}</td>
                 <td class="num">{{ (point.capital_cierre - point.sin_rulo)|pesos }}</td>
-                <td>{% if point.futuro %}<span class="badge">proyectado</span>{% endif %}</td>
+                <td>
+                  {% if point.futuro %}<span class="badge">proyectado</span>{% endif %}
+                  {% if point.tipo_dia == "feriado" %}<span class="badge badge-feriado" title="{{ point.feriado }}">feriado</span>
+                  {% elif point.tipo_dia == "finde" %}<span class="badge badge-finde">fin de semana</span>{% endif %}
+                </td>
               </tr>
             {% endfor %}
           </tbody>
@@ -159,6 +166,31 @@
     }
   });
 
+  // Franjas de fondo en los días no hábiles: fines de semana y feriados,
+  // para ver cuándo el capital no rota entre billeteras de días hábiles.
+  // Mismo tono que --dia-finde / --dia-feriado (style.css), con transparencia
+  // por globalAlpha: el canvas no siempre entiende color-mix().
+  const franjas = { finde: [token('--text-muted'), 0.16], feriado: [token('--series-6'), 0.26] };
+  const franjasDias = {
+    id: 'franjasDias',
+    beforeDatasetsDraw(chart) {
+      const { ctx, chartArea, scales: { x } } = chart;
+      if (capitalSeries.length < 2) return;
+      const ancho = x.getPixelForValue(1) - x.getPixelForValue(0);
+      ctx.save();
+      capitalSeries.forEach((p, i) => {
+        if (p.tipo_dia === 'habil') return;
+        const desde = Math.max(x.getPixelForValue(i) - ancho / 2, chartArea.left);
+        const hasta = Math.min(x.getPixelForValue(i) + ancho / 2, chartArea.right);
+        [ctx.fillStyle, ctx.globalAlpha] = franjas[p.tipo_dia];
+        ctx.fillRect(desde, chartArea.top, hasta - desde, chartArea.bottom - chartArea.top);
+      });
+      ctx.restore();
+    },
+  };
+  const nombreDia = (p) => p.tipo_dia === 'feriado' ? 'Feriado' + (p.feriado ? ': ' + p.feriado : '')
+    : p.tipo_dia === 'finde' ? 'Fin de semana' : null;
+
   new Chart(document.getElementById('proyeccionChart'), {
     type: 'line',
     data: {
@@ -206,6 +238,11 @@
           mode: 'index',
           intersect: false,
           callbacks: {
+            title: (items) => {
+              const p = capitalSeries[items[0].dataIndex];
+              const fecha = new Date(p.date + 'T00:00').toLocaleDateString('es-AR', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
+              return nombreDia(p) ? [fecha, nombreDia(p)] : fecha;
+            },
             label: (ctx) => ctx.parsed.y === null ? null
               : `${ctx.dataset.label}: $${ctx.parsed.y.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
           },
@@ -213,6 +250,7 @@
       },
       interaction: { mode: 'index', intersect: false },
     },
+    plugins: [franjasDias],
   });
 
   const gananciaPeriodica = {{ ganancia_periodica | tojson }};

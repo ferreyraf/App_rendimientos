@@ -2,8 +2,9 @@ import logging
 import os
 import secrets
 from logging.handlers import RotatingFileHandler
+from urllib.parse import urlsplit
 
-from flask import Flask, render_template
+from flask import Flask, render_template, request
 
 from . import certificados, db
 from .version import APP_NAME, __version__
@@ -26,6 +27,7 @@ def create_app():
     from .hoy import bp as bp_hoy
     from .routes import bp
     from .entrenamiento.rutas import bp as bp_entrenamiento
+    from .feriados import bp as bp_feriados
     from .rutina.rutas import bp as bp_rutina
 
     app.register_blueprint(bp)
@@ -34,7 +36,10 @@ def create_app():
     app.register_blueprint(bp_entrenamiento)
     app.register_blueprint(bp_alimentacion)
     app.register_blueprint(bp_actualizacion)
+    app.register_blueprint(bp_feriados)
     acceso.init_app(app)
+    app.before_request(_rechazar_otros_sitios)
+    app.before_request(_cargar_feriados)
     _register_error_handlers(app)
     app.add_template_filter(formato_ar, "ar")
     app.add_template_filter(formato_pesos, "pesos")
@@ -57,6 +62,33 @@ def formato_pesos(valor, decimales: int = 2) -> str:
     """Monto en pesos con el signo antes del $ (ej. -402.68 -> "−$402,68")."""
     signo = "−" if valor < 0 else ""
     return f"{signo}${formato_ar(abs(valor), decimales)}"
+
+
+def _rechazar_otros_sitios():
+    """Solo la propia app puede cambiar datos (POST y demás). Sin esto,
+    cualquier página abierta en el navegador podría mandar un formulario a
+    la app de escritorio (127.0.0.1, sin contraseña) o a la web con
+    ACCESO=0, por ejemplo para restaurar un respaldo. Los pedidos sin estos
+    encabezados (curl, scripts) no vienen de un navegador y pasan."""
+    if request.method in ("GET", "HEAD", "OPTIONS"):
+        return None
+    sitio = request.headers.get("Sec-Fetch-Site")
+    if sitio is not None:
+        if sitio in ("same-origin", "none"):
+            return None
+        return "Pedido rechazado: viene de otro sitio.", 403
+    origen = request.headers.get("Origin")
+    if origen is None or urlsplit(origen).netloc == request.host:
+        return None
+    return "Pedido rechazado: viene de otro sitio.", 403
+
+
+def _cargar_feriados():
+    """Los feriados de la base, para la lógica del rulo (domain.py). Es una
+    consulta chica; así un cambio (o restaurar un respaldo) se ve enseguida."""
+    from .domain import definir_feriados
+
+    definir_feriados(db.get_feriados(db.get_db()))
 
 
 def _load_or_create_secret_key() -> str:

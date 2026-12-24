@@ -20,7 +20,7 @@ import time
 from datetime import date, datetime, timedelta
 
 from . import db, preferencias
-from .domain import _parse_hhmm, billetera_actual
+from .domain import _parse_hhmm, billetera_actual, definir_feriados, opera_el_dia
 from .version import APP_NAME
 
 logger = logging.getLogger(__name__)
@@ -93,7 +93,7 @@ def _capturas_de_hoy(wallets, ahora: datetime) -> list[tuple[datetime, list]]:
     hoy = ahora.date()
     por_hora: dict[datetime, list] = {}
     for w in wallets:
-        if w.activo and hoy.weekday() in w.active_weekdays:
+        if w.activo and opera_el_dia(w, hoy):
             por_hora.setdefault(datetime.combine(hoy, _parse_hhmm(w.capture_time)), []).append(w)
     return sorted(por_hora.items(), key=lambda par: par[0])
 
@@ -166,6 +166,7 @@ class Recordatorios(threading.Thread):
                     conn = _conectar()
                     try:
                         wallets = [_wallet_from_row(r) for r in db.get_wallets(conn)]
+                        definir_feriados(db.get_feriados(conn))
                         hoy = date.today()
                         pagos = [
                             {"etiqueta": f["etiqueta"], "monto": f["estimado"]}

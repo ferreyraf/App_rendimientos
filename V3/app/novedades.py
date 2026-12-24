@@ -4,6 +4,21 @@ Al publicar una versión, sumarla acá arriba."""
 
 NOVEDADES = (
     {
+        "version": "3.4.0",
+        "fecha": "2026-12-23",
+        "titulo": "Feriados",
+        "cambios": (
+            "Finanzas → Feriados: un calendario para marcar los feriados y demás días no hábiles, de a uno o por rango (ej. del 23 al 28).",
+            "El rulo trata un feriado como un fin de semana: no capturan las billeteras de días hábiles, sí Nx, y los rendimientos se acreditan el próximo día hábil con todos los días acumulados.",
+            "Los cobros por «n-ésimo día hábil» y el vencimiento de impuestos también saltean los feriados.",
+            "El gráfico de proyección marca con franjas los fines de semana y los feriados, y el detalle diario los señala.",
+            "La billetera nueva pasa a llamarse Banco Ciudad.",
+            "Recuperar datos también muestra los respaldos hechos a mano antes de un cambio grande (ej. «antes-aguinaldos»).",
+            "Si instalar otra versión falla, la app se abre con la versión de antes y avisa qué pasó; el detalle queda en logs/instalacion.log.",
+            "Seguridad: otras páginas abiertas en el navegador ya no pueden mandarle cambios a la app (como restaurar un respaldo).",
+        ),
+    },
+    {
         "version": "3.3.0",
         "fecha": "2026-10-19",
         "titulo": "Actualizaciones desde la app",

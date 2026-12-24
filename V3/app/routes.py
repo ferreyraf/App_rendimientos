@@ -41,6 +41,7 @@ from .domain import (
     simulate,
     sumar_meses,
     tea_del_rulo,
+    tipo_de_dia,
     tasa_efectiva_anual,
 )
 
@@ -1437,12 +1438,15 @@ def proyeccion():
     sin_rulo = capital_sin_rendimiento(_con_ajustes(aportes, ajustes) + aportes_planeados, egresos, ingresos, fecha_objetivo)
     capital_sin_rulo_final = sin_rulo.get(fecha_objetivo, principal_total)
 
+    feriados = db.get_feriados(conn)
     capital_series = [
         {
             "date": s.date.isoformat(),
             "capital_cierre": s.capital_cierre,
             "sin_rulo": sin_rulo.get(s.date, 0.0),
             "futuro": s.date > hoy,
+            "tipo_dia": tipo_de_dia(s.date),
+            "feriado": feriados.get(s.date, ""),
         }
         for s in summaries
     ]
@@ -1476,6 +1480,7 @@ def proyeccion():
 
     return render_template(
         "proyeccion.html",
+        hay_feriados=any(p["tipo_dia"] == "feriado" for p in capital_series),
         fecha_objetivo=fecha_objetivo,
         hoy=hoy,
         capital_hoy=capital_hoy,

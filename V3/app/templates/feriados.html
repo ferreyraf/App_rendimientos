@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-header">
+  <div>
+    <h1>Feriados</h1>
+    <p class="subtitle">Días no hábiles además de los fines de semana. El rulo los trata como un sábado o domingo: no capturan las billeteras de días hábiles, sí las de fin de semana, y los pagos esperan al próximo día hábil.</p>
+  </div>
+</header>
+
+<form method="post" action="{{ url_for('feriados.agregar') }}" class="barra-herramientas">
+  <div class="campo">
+    <label for="feriado_desde">Desde</label>
+    <input type="date" id="feriado_desde" name="desde" value="{{ hoy.isoformat() }}" required>
+  </div>
+  <div class="campo">
+    <label for="feriado_hasta">Hasta (opcional)</label>
+    <input type="date" id="feriado_hasta" name="hasta">
+  </div>
+  <div class="campo">
+    <label for="feriado_descripcion">Descripción</label>
+    <input type="text" id="feriado_descripcion" name="descripcion" maxlength="80" placeholder="Ej. Navidad">
+  </div>
+  <button type="submit" title="En un rango se marcan los días de lunes a viernes: el fin de semana ya es no hábil">Agregar feriado</button>
+</form>
+
+<section class="carrusel llenar" data-carrusel="feriados" aria-label="Feriados">
+  <div class="carrusel-cuerpo">
+    <div class="carrusel-slide" data-titulo="Calendario">
+      <div class="feriados-mes">
+        <a class="btn-secondary" href="{{ url_for('feriados.inicio', mes=anterior.strftime('%Y-%m')) }}" aria-label="Mes anterior">‹</a>
+        <p class="slide-meta"><strong>{{ nombre_mes }}</strong> · tocá un día hábil para marcarlo o desmarcarlo como feriado</p>
+        <a class="btn-secondary" href="{{ url_for('feriados.inicio', mes=siguiente.strftime('%Y-%m')) }}" aria-label="Mes siguiente">›</a>
+      </div>
+      <div class="calendario calendario-feriados">
+        {% for d in dias_cortos %}<span class="calendario-dia-semana">{{ d }}</span>{% endfor %}
+        {% for c in celdas %}
+          {% if c is none %}<span></span>
+          {% else %}
+            {% set clases = 'feriado' if c.feriado else ('finde' if c.finde else 'habil') %}
+            {% set titulo = c.fecha.strftime('%d/%m') ~ ': ' ~ ('feriado' ~ (' — ' ~ c.descripcion if c.descripcion) if c.feriado else ('fin de semana' if c.finde else 'día hábil')) %}
+            {% if c.finde and not c.feriado %}
+              <span class="calendario-celda {{ clases }} {{ 'calendario-elegido' if c.fecha == hoy }}" title="{{ titulo }}">{{ c.fecha.day }}</span>
+            {% else %}
+              <form method="post" action="{{ url_for('feriados.alternar', mes=primero.strftime('%Y-%m')) }}">
+                <input type="hidden" name="fecha" value="{{ c.fecha.isoformat() }}">
+                <button type="submit" class="calendario-celda {{ clases }} {{ 'calendario-elegido' if c.fecha == hoy }}" title="{{ titulo }}" aria-pressed="{{ 'true' if c.feriado else 'false' }}">{{ c.fecha.day }}</button>
+              </form>
+            {% endif %}
+          {% endif %}
+        {% endfor %}
+      </div>
+      <p class="slide-meta leyenda-dias">
+        <span class="muestra habil"></span> Día hábil
+        <span class="muestra finde"></span> Fin de semana
+        <span class="muestra feriado"></span> Feriado
+      </p>
+    </div>
+
+    <div class="carrusel-slide" data-titulo="Lista">
+      <div class="table-scroll tabla-llena">
+        <table>
+          <thead><tr><th>Fecha</th><th>Descripción</th><th></th></tr></thead>
+          <tbody>
+            {% for fecha, descripcion in proximos %}
+              <tr>
+                <td>{{ ("Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom")[fecha.weekday()] }} {{ fecha.strftime("%d/%m/%Y") }}</td>
+                <td>{{ descripcion or "—" }}</td>
+                <td class="num">
+                  <form method="post" action="{{ url_for('feriados.quitar', mes=fecha.strftime('%Y-%m')) }}">
+                    <input type="hidden" name="fecha" value="{{ fecha.isoformat() }}">
+                    <button type="submit" class="btn-icono" aria-label="Quitar el feriado del {{ fecha.strftime('%d/%m/%Y') }}">×</button>
+                  </form>
+                </td>
+              </tr>
+            {% else %}
+              <tr><td colspan="3" class="muted">No hay feriados cargados de hoy en adelante.</td></tr>
+            {% endfor %}
+            {% if pasados %}
+              <tr><th colspan="3" class="muted">Ya pasaron</th></tr>
+              {% for fecha, descripcion in pasados %}
+                <tr class="muted"><td>{{ fecha.strftime("%d/%m/%Y") }}</td><td>{{ descripcion or "—" }}</td><td></td></tr>
+              {% endfor %}
+            {% endif %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

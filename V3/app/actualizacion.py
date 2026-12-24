@@ -46,6 +46,8 @@ MOTIVOS = {
     "antes_de_sincronizar": "Antes de traer los datos de otra PC",
 }
 _PATRON_RESPALDO = re.compile(r"rendimientos_(\d{8}_\d{6})(?:_(.+))?\.db")
+# Los hechos a mano antes de un cambio grande: "rendimientos_antes-aguinaldos_20261018-191112.db".
+_PATRON_MANUAL = re.compile(r"rendimientos_(.+)_(\d{8}-\d{6})\.db")
 
 _cache: dict = {"timestamp": 0.0, "releases": None}
 _estado_lock = threading.Lock()
@@ -220,22 +222,40 @@ def _entorno_limpio() -> dict:
     return entorno
 
 
-def _lanzar_instalador(instalador: Path) -> None:
-    """Cuando esta app se cierra, instala `instalador` y la vuelve a abrir."""
+def _archivo_fallo() -> Path:
+    """Lo deja el instalador si falla: al volver a abrirse, la app avisa."""
+    return carpeta() / "instalacion_fallida"
+
+
+def _log_instalador() -> Path:
+    return db.DATA_DIR / "logs" / "instalacion.log"
+
+
+def _lanzar_instalador(instalador: Path, version: str) -> None:
+    """Cuando esta app se cierra, instala `instalador` y la vuelve a abrir.
+    Si la instalación falla se abre la versión que estaba (el instalador no
+    la toca hasta el final) y queda anotado para avisar."""
+    fallo = _archivo_fallo()
+    fallo.unlink(missing_ok=True)
+    _log_instalador().parent.mkdir(parents=True, exist_ok=True)
     if plataforma() == "linux":
         instalador.chmod(0o755)
         script = ('while kill -0 "$1" 2>/dev/null; do sleep 0.5; done; '
-                  '"$2" --instalar >/dev/null 2>&1; exec "$HOME/.local/bin/bitacora"')
+                  '"$2" --instalar >"$3" 2>&1 || printf %s "$4" >"$5"; '
+                  'exec "$HOME/.local/bin/bitacora"')
         subprocess.Popen(
-            ["/bin/sh", "-c", script, "sh", str(os.getpid()), str(instalador)],
+            ["/bin/sh", "-c", script, "sh", str(os.getpid()), str(instalador),
+             str(_log_instalador()), version, str(fallo)],
             env=_entorno_limpio(), start_new_session=True,
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
     else:
         # cmd espera ~3 s a que la app se cierre (ping es lo único que
         # funciona sin consola), corre el instalador sin preguntas y la abre.
-        comando = (f'ping -n 4 127.0.0.1 >nul & "{instalador}" /SILENT /SUPPRESSMSGBOXES /NORESTART '
-                   f'/CLOSEAPPLICATIONS & start "" "{sys.executable}"')
+        # Si el instalador termina con error, lo anota antes de abrirla.
+        comando = (f'ping -n 4 127.0.0.1 >nul & ("{instalador}" /SILENT /SUPPRESSMSGBOXES /NORESTART '
+                   f'/CLOSEAPPLICATIONS /LOG="{_log_instalador()}" || echo {version}>"{fallo}") '
+                   f'& start "" "{sys.executable}"')
         subprocess.Popen(
             f'cmd.exe /c "{comando}"',
             creationflags=subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP,
@@ -281,7 +301,7 @@ def _instalar(salir, version: str, origen: dict, respaldar: bool) -> None:
         _poner_estado(fase="instalando", version=version)
         if sistema == "linux":
             _guardar_instalada(version)
-        _lanzar_instalador(instalador)
+        _lanzar_instalador(instalador, version)
     except Exception as exc:  # noqa: BLE001 — cualquier falla se informa en pantalla
         logger.exception("No se pudo instalar la versión %s", version)
         _poner_estado(fase="error", version=version, mensaje=f"No se pudo instalar la {version}: {exc}")
@@ -323,6 +343,22 @@ def instalar():
     return jsonify({"ok": True})
 
 
+@bp.before_app_request
+def _avisar_si_fallo():
+    """En la primera página que se abre después de una instalación fallida,
+    avisa que sigue la versión de antes."""
+    if request.method != "GET" or request.headers.get("Sec-Fetch-Mode", "navigate") != "navigate":
+        return
+    try:
+        version = _archivo_fallo().read_text(encoding="utf-8", errors="replace").strip()
+    except OSError:
+        return
+    _archivo_fallo().unlink(missing_ok=True)
+    logger.warning("La instalación de la versión %s falló (ver %s)", version, _log_instalador())
+    flash(f"No se pudo instalar la {version}: seguís con la {__version__}. "
+          f"El detalle quedó en {_log_instalador()}.", "error")
+
+
 @bp.route("/estado")
 def estado():
     with _estado_lock:
@@ -336,17 +372,22 @@ def listar_respaldos() -> list[dict]:
     relativa a la carpeta de backups (lo que se manda para restaurar)."""
     lista = []
     for archivo in list(db.BACKUP_DIR.glob("rendimientos_*.db")) + list(carpeta_respaldos().glob("rendimientos_*.db")):
-        coincide = _PATRON_RESPALDO.fullmatch(archivo.name)
-        if not coincide:
+        if coincide := _PATRON_RESPALDO.fullmatch(archivo.name):
+            fecha = datetime.strptime(coincide.group(1), "%Y%m%d_%H%M%S")
+            motivo = coincide.group(2)
+        elif coincide := _PATRON_MANUAL.fullmatch(archivo.name):
+            fecha = datetime.strptime(coincide.group(2), "%Y%m%d-%H%M%S")
+            motivo = coincide.group(1)
+        else:
+            logger.info("Respaldo con un nombre que no se reconoce: %s", archivo.name)
             continue
-        motivo = coincide.group(2)
         if motivo and motivo.startswith("antes_de_") and _como_tupla(motivo.removeprefix("antes_de_")):
             texto = f"Antes de instalar la {motivo.removeprefix('antes_de_')}"
         else:
-            texto = MOTIVOS.get(motivo, motivo.replace("_", " ").capitalize() if motivo else MOTIVOS[None])
+            texto = MOTIVOS.get(motivo, re.sub(r"[_-]+", " ", motivo).capitalize() if motivo else MOTIVOS[None])
         lista.append({
             "id": archivo.relative_to(db.BACKUP_DIR).as_posix(),
-            "fecha": datetime.strptime(coincide.group(1), "%Y%m%d_%H%M%S"),
+            "fecha": fecha,
             "motivo": texto,
             "tamano_kb": archivo.stat().st_size / 1024,
         })
