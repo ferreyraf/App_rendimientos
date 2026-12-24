@@ -4,6 +4,14 @@ Al publicar una versión, sumarla acá arriba."""
 
 NOVEDADES = (
     {
+        "version": "3.4.2",
+        "fecha": "2026-12-23",
+        "titulo": "Proyección desde hoy",
+        "cambios": (
+            "El gráfico y el detalle diario de la proyección arrancan 3 días antes de hoy, en vez de en el primer aporte; la fecha de fin sigue siendo la que elegís.",
+        ),
+    },
+    {
         "version": "3.4.1",
         "fecha": "2026-12-23",
         "titulo": "Proyección más prolija",

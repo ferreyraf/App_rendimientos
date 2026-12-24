@@ -308,6 +308,10 @@ NUMERO_MAXIMO = 1e12
 
 # Hasta dónde se puede simular hacia adelante (proyección, calculadora,
 # recuperación): más allá la simulación día a día tarda minutos.
+# La proyección muestra desde unos días antes de hoy (lo reciente, como
+# contexto) hasta la fecha objetivo; la simulación igual corre desde el
+# primer aporte, para llegar al capital real de hoy.
+DIAS_PREVIOS_PROYECCION = 3
 ANIOS_MAXIMOS_SIMULACION = 30
 
 
@@ -1439,6 +1443,7 @@ def proyeccion():
     capital_sin_rulo_final = sin_rulo.get(fecha_objetivo, principal_total)
 
     feriados = db.get_feriados(conn)
+    desde_grafico = hoy - timedelta(days=DIAS_PREVIOS_PROYECCION)
     capital_series = [
         {
             "date": s.date.isoformat(),
@@ -1449,6 +1454,7 @@ def proyeccion():
             "feriado": feriados.get(s.date, ""),
         }
         for s in summaries
+        if s.date >= desde_grafico
     ]
 
     # Puntos de control entre hoy y la fecha objetivo (~6 tramos), para mostrar
@@ -1480,6 +1486,7 @@ def proyeccion():
 
     return render_template(
         "proyeccion.html",
+        desde_grafico=max(desde_grafico, summaries[0].date) if summaries else hoy,
         hay_feriados=any(p["tipo_dia"] == "feriado" for p in capital_series),
         fecha_objetivo=fecha_objetivo,
         hoy=hoy,
